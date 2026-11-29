@@ -1,0 +1,6 @@
+cmake_minimum_required(VERSION 3.16)
+
+set(IDF_TARGET esp32c5)
+set(COMPONENTS main)
+include($ENV{IDF_PATH}/tools/cmake/project.cmake)
+project(esp32c5_wifi_scan)

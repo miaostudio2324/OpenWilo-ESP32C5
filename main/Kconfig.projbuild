@@ -1,0 +1,10 @@
+menu "Wi-Fi scan demo"
+
+    config WIFI_SCAN_COUNTRY_CODE
+        string "Wi-Fi country code"
+        default "CN"
+        help
+            Use the country code for the device's physical location.
+            ESP-IDF uses this code to select the scan channels.
+
+endmenu

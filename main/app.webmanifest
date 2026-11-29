@@ -1,0 +1,12 @@
+{
+  "id": "/",
+  "name": "OpenWilo",
+  "short_name": "OpenWilo",
+  "lang": "zh-CN",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#141519",
+  "theme_color": "#141519",
+  "icons": [{"src": "/app-icon.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable"}]
+}

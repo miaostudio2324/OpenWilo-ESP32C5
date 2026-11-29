@@ -1,0 +1,699 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=contain">
+<meta name="theme-color" content="#141519">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="OpenWilo">
+<link rel="manifest" href="/app.webmanifest">
+<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
+<link rel="icon" href="/openwilo.png">
+<title>OpenWilo · 信道分布</title>
+<style>
+:root{color-scheme:dark;--bg:#141519;--panel:#1d1f24;--plot:#181a1f;--border:#30323a;--text:#f1f2f5;--muted:#a4a8b2;--dim:#777e8b;--blue:#83b6ff;--mono:ui-monospace,"SF Mono",Consolas,monospace}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.4 -apple-system,BlinkMacSystemFont,"PingFang SC",system-ui,sans-serif}
+button,input,select{font:inherit;color:inherit}button,select{cursor:pointer}button:disabled{cursor:default;opacity:.58}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+button{touch-action:manipulation}button,select,input{min-width:0}
+[hidden]{display:none!important}
+h1,h2,h3,p{margin:0}
+.shell{width:min(100%,1240px);margin:auto;padding:12px 14px;display:flex;flex-direction:column;gap:12px}
+.topbar,.brand,.actions,.frequency,.chart-title,.toolbar,.device,.meta,.sheet-head,.sheet-actions,.ap-meta{display:flex;align-items:center;gap:10px}
+.topbar,.chart-title,.toolbar,.sheet-head,.ap-meta{justify-content:space-between}
+.brand{gap:9px}.brand img{width:31px;height:31px;border-radius:8px}.brand h1{font-size:20px;font-weight:720;letter-spacing:-.035em}
+.actions{gap:8px}.device{gap:7px;color:var(--muted);font-size:13px;white-space:nowrap}
+.led{width:7px;height:7px;border-radius:50%;background:#6d7380}.device[data-state=ready] .led{background:#61d8af}.device[data-state=scanning] .led{background:#8bb8ff}.device[data-state=error] .led,.device[data-state=retry] .led{background:#f2b777}
+.control{border:1px solid var(--border);background:#262830;border-radius:9px;padding:0 13px;min-height:44px;font-size:14px;font-weight:650;white-space:nowrap}
+.scan{color:var(--muted);min-width:68px}
+.scan[aria-pressed=true]{background:#245caa;border-color:#4f8bd9;color:#fff}
+.header-list:empty,.toolbar:empty{display:none}
+.list-links{display:flex;align-items:center;gap:8px}
+.wifi-link{display:inline-flex;align-items:center;text-decoration:none;color:var(--muted)}
+.workspace{display:grid;grid-template-rows:minmax(0,1fr) auto;gap:10px;flex:1;min-height:0}
+.chart-card{border:1px solid var(--border);border-radius:16px;min-width:0;display:flex;flex-direction:column;background:var(--panel);padding:13px 12px 9px;gap:10px}
+.chart-title{align-items:center;flex-wrap:wrap;padding:0 2px}.chart-actions{display:flex;align-items:center;gap:10px}.range-slot:empty{display:none}h2{font-size:18px;letter-spacing:-.02em;font-weight:680}
+.frequency{gap:2px;border:1px solid #30333b;background:#15171b;border-radius:10px;padding:3px}
+.frequency button{border:1px solid transparent;border-radius:7px;background:transparent;color:var(--muted);font-size:14px;font-weight:650;min-height:38px;padding:0 10px;white-space:nowrap}
+.frequency button[aria-pressed=true]{background:#34373f;color:#fff}
+.subbands{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;padding:0 1px}
+.subbands button{border:0;border-bottom:2px solid transparent;background:transparent;color:var(--muted);font:13px var(--mono);min-height:34px;padding:0 2px;white-space:nowrap}
+.subbands button[aria-pressed=true]{color:#b3d2ff;border-color:#6aaaff}
+.plot-wrap{background:var(--plot);border:1px solid #272a31;border-radius:11px;flex:1;min-height:240px;position:relative;overflow:hidden}
+canvas,.chart-targets{display:block;width:100%;height:100%;position:absolute;inset:0;pointer-events:none}
+.chart-targets [data-ap]{cursor:pointer}
+.chart-targets path[data-ap]{fill:none;stroke:transparent;stroke-width:20;stroke-linecap:round;pointer-events:stroke}
+.chart-targets rect[data-ap]{fill:transparent;pointer-events:all}
+.chart-note{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:23px;color:var(--muted);font-size:12px;padding:0 2px}
+.chart-meta{white-space:nowrap;font-variant-numeric:tabular-nums}.legend{white-space:nowrap}.dash{display:inline-block;width:14px;border-top:1px dashed #9da6b5;vertical-align:middle;margin-right:5px}
+.toolbar{gap:8px;align-self:end;min-width:0}
+.networks{display:flex;align-items:center;justify-content:center;gap:9px}.count{font:600 13px var(--mono);color:#b7d5ff}
+.auto{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:14px;min-height:44px;white-space:nowrap;cursor:pointer}.auto input{position:absolute;opacity:0}.switch{width:32px;height:19px;border-radius:12px;background:#373940;border:1px solid #525661;position:relative}
+.switch::after{content:"";position:absolute;top:2px;left:2px;border-radius:50%;width:13px;height:13px;background:#d3d6dc}
+.auto input:checked + .switch{background:#2d6dbc;border-color:#5085cd}.auto input:checked + .switch::after{transform:translateX(13px);background:white}
+.auto input:focus-visible + .switch{outline:2px solid var(--blue);outline-offset:3px}
+dialog{padding:0;background:#202227;color:var(--text);border:1px solid #3b3e47;border-radius:18px;width:min(100% - 16px,470px);max-width:none;max-height:84vh;margin:auto auto 8px;overscroll-behavior:contain}
+dialog::backdrop{background:#090b0f8e}
+.sheet{display:flex;flex-direction:column;height:100%;min-height:0;overflow:hidden}
+.sheet-head{padding:10px 13px;border-bottom:1px solid var(--border);flex:none}
+.sheet-head h2{flex:1;min-width:0}
+.sheet-head button{padding:0 10px}.sheet-head .export{color:#b7d5ff}
+.sheet-actions{padding:10px 12px 4px;gap:8px;flex:none}
+.sheet-actions input,.sheet-actions select{appearance:none;-webkit-appearance:none;display:block;margin:0;border:1px solid var(--border);background:#17191e;border-radius:8px;height:44px;padding:0 10px;color:inherit}
+.sheet-actions input,.sheet-actions select{font-family:inherit;font-size:16px;line-height:1.2}
+.sort-control{position:relative;flex:none}
+.sort-control::after{content:"";position:absolute;right:12px;top:17px;width:6px;height:6px;border:solid var(--muted);border-width:0 1.5px 1.5px 0;transform:rotate(45deg);pointer-events:none}
+.sheet-actions select{padding-right:28px}
+.sheet-actions input{flex:1;width:100%}
+.sheet-body{padding:5px 12px 14px;overflow:auto;overscroll-behavior:contain}
+#list,#details{min-width:0}#list .empty{padding:16px 4px;color:var(--muted)}
+.row{display:grid;grid-template-columns:10px minmax(0,1fr) auto;align-items:center;text-align:left;gap:9px;width:100%;min-height:53px;border:0;border-bottom:1px solid var(--border);color:var(--text);background:none;padding:5px 4px}
+.row:active{background:#29354b}.dot.is-off{background:transparent;border:1px solid var(--dot)}.dot{width:7px;height:7px;border-radius:50%;background:var(--dot)}.ap-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:block;font-weight:610}.row small,.rssi{font:13px var(--mono);white-space:nowrap}.row small{display:block;color:var(--muted);margin-top:3px}
+.detail-name{font-size:22px;overflow-wrap:anywhere}.ap-meta{color:var(--muted);font:13px var(--mono);flex-wrap:wrap}
+dl{margin:15px 0 2px}dl div{display:flex;justify-content:space-between;gap:8px;padding:8px 0;border-top:1px solid var(--border);font-size:14px}dt{color:var(--muted)}dd{margin:0;text-align:right;overflow-wrap:anywhere}
+@media(min-width:760px) and (min-height:530px){.shell{padding:22px 24px;gap:17px}.chart-card{padding:17px 16px 11px}.workspace{gap:12px}.plot-wrap{max-height:680px}}
+@media(orientation:landscape) and (max-height:530px){
+  .shell{padding-top:4px;padding-bottom:5px;gap:5px}
+  .workspace{gap:0}
+  .chart-card{padding:4px 7px 3px;gap:4px;border-radius:12px}.chart-title{flex-wrap:nowrap}.chart-title h2{font-size:15px}
+  .frequency button{min-height:32px}.chart-note{min-height:18px}.chart-actions{gap:6px}
+  .auto{justify-content:center}dialog{inset:0 0 0 auto;width:60vw;max-height:none;height:var(--dialog-viewport);margin:0;border-radius:16px 0 0 16px}
+}
+@media(max-width:365px){.brand h1{font-size:18px}.brand img{width:27px;height:27px}.device{font-size:12px}.chart-meta{font-size:11px}.frequency button{padding:0 7px}}
+
+/* The dashboard is fixed to the visible viewport. Only the modal content scrolls. */
+html,body{width:100%;height:100%;overflow:hidden;overscroll-behavior:none}
+body{position:relative;touch-action:pan-y}
+.shell{touch-action:none}
+dialog,.sheet-body{touch-action:pan-y}
+:root{--surface-height:100vh}
+@supports(height:100dvh){:root{--surface-height:100dvh}}
+.shell{height:100%;height:min(100%,var(--surface-height));min-height:0}
+dialog{--dialog-viewport:var(--keyboard-viewport,var(--surface-height))}
+.topbar,.chart-title,.chart-note{flex:none}
+.topbar{min-height:44px}
+.chart-card{min-height:0}
+.plots{display:grid;grid-template-rows:minmax(0,1fr) minmax(0,1fr);gap:10px;min-height:0;flex:1}
+.chart-pane{min-height:0;min-width:0;display:flex;flex-direction:column;gap:4px}
+.plot-wrap{min-height:0;max-height:none}
+.plot-heading{display:flex;align-items:center;justify-content:space-between;gap:4px;min-height:32px}
+.plot-heading h3{flex:none;color:#e4e8ee;font:680 14px var(--mono);white-space:nowrap;letter-spacing:-.04em}
+.plot-heading .subbands{flex:0 1 238px;min-width:0}
+.plot-heading .subbands button{min-height:32px;font-size:clamp(10px,3.05vw,13px)}
+.frequency{display:none}
+.sheet-body{min-height:0}
+.detail-heading{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px}
+.detail-heading .auto{min-width:44px;justify-content:center}
+@media(orientation:landscape){
+  dialog{width:60vw}
+  .topbar .control{min-height:38px}
+  .topbar .networks{min-width:126px}
+  .workspace{grid-template-rows:minmax(0,1fr)}
+  .frequency{display:flex}
+  .chart-card[data-band="2.4"] #landscapeRanges{display:none}
+  .range-slot .subbands{gap:5px}
+  .range-slot .subbands button{min-height:32px;padding:0 4px;font-size:12px}
+  .plots{grid-template-rows:minmax(0,1fr)}
+  .chart-card[data-band="2.4"] .five,.chart-card[data-band="5"] .two{display:none}
+  .plot-heading{min-height:0}
+  .plot-heading h3{display:none}
+}
+@media(orientation:landscape) and (max-height:530px){
+  .plot-wrap{min-height:0}
+}
+@media(orientation:portrait){
+  dialog{
+    height:min(640px,calc(var(--dialog-viewport)*.78));
+    max-height:calc(var(--dialog-viewport) - 20px);
+  }
+}
+@media(orientation:portrait) and (max-height:690px){
+  .shell{gap:7px}
+  .chart-card{padding:7px 8px 5px;gap:5px}
+  .plots{gap:6px}
+  .chart-title h2{font-size:16px}
+  .chart-note{min-height:16px}
+}
+</style>
+</head>
+<body>
+<main class="shell">
+  <header class="topbar">
+    <div class="brand"><img src="/openwilo.png" alt="" width="31" height="31"><h1>OpenWilo</h1></div>
+    <div class="actions">
+      <div class="device" id="device" data-state="connecting"><span class="led" aria-hidden="true"></span><span id="status" role="status">连接 C5</span></div>
+      <div class="header-list" id="headerList"></div>
+      <button class="control scan" id="scan" aria-label="自动扫描" aria-pressed="false">扫描</button>
+    </div>
+  </header>
+  <div class="workspace">
+    <section class="chart-card" data-band="2.4" aria-labelledby="chartTitle">
+      <div class="chart-title">
+        <h2 id="chartTitle">信道分布</h2>
+        <div class="chart-actions">
+          <div class="range-slot" id="landscapeRanges"></div>
+          <div class="frequency" role="group" aria-label="频段">
+            <button data-band="2.4" aria-pressed="true">2.4 GHz</button>
+            <button data-band="5" aria-pressed="false">5 GHz</button>
+          </div>
+        </div>
+      </div>
+      <div class="plots">
+        <section class="chart-pane two" aria-labelledby="chart24Title">
+          <div class="plot-heading"><h3 id="chart24Title">2.4 GHz</h3></div>
+          <div class="plot-wrap"><canvas data-chart="2.4" role="img" aria-label="2.4 GHz 信道与 RSSI 分布"></canvas><svg class="chart-targets" aria-hidden="true"></svg></div>
+        </section>
+        <section class="chart-pane five" aria-labelledby="chart5Title">
+          <div class="plot-heading" id="portraitRanges">
+            <h3 id="chart5Title">5 GHz</h3>
+            <div class="subbands" id="rangesControl" role="group" aria-label="5 GHz 信道范围">
+              <button data-range="0" aria-pressed="true">全频段</button>
+              <button data-range="1" aria-pressed="false">36–64</button>
+              <button data-range="2" aria-pressed="false">100–144</button>
+              <button data-range="3" aria-pressed="false">149–177</button>
+            </div>
+          </div>
+          <div class="plot-wrap"><canvas data-chart="5" role="img" aria-label="5 GHz 信道与 RSSI 分布"></canvas><svg class="chart-targets" aria-hidden="true"></svg></div>
+        </section>
+      </div>
+      <div class="chart-note"><span class="legend"><span class="dash"></span>虚线为估算</span><span class="chart-meta" id="updated">等待扫描</span></div>
+    </section>
+    <nav class="toolbar" id="bottomList" aria-label="接入点">
+      <div class="list-links" id="listLinks">
+        <button class="control networks" id="networks" aria-haspopup="dialog">列表模式 <span id="count" aria-label="接入点数量" class="count">0</span></button>
+        <a class="control wifi-link" href="/wifi" aria-label="Wi-Fi 设置">Wi-Fi</a>
+      </div>
+    </nav>
+  </div>
+</main>
+<dialog id="drawer" aria-labelledby="sheetTitle">
+  <div class="sheet">
+    <header class="sheet-head">
+      <button class="control" id="back" hidden>列表</button>
+      <h2 id="sheetTitle">接入点列表</h2>
+      <button class="control export" id="exportSession" type="button" aria-label="导出 OpenWilo 会话" disabled>导出</button>
+      <form method="dialog"><button class="control" autofocus>关闭</button></form>
+    </header>
+    <div class="sheet-actions" id="filters" hidden>
+      <input type="search" id="query" placeholder="搜索 SSID 或 BSSID" aria-label="搜索 SSID 或 BSSID">
+      <div class="sort-control"><select id="sort" aria-label="排序"><option value="rssi">按信号</option><option value="channel">按信道</option></select></div>
+    </div>
+    <div class="sheet-body" id="sheetBody">
+      <div id="list" hidden></div>
+      <div id="details" hidden></div>
+    </div>
+  </div>
+</dialog>
+<script>
+'use strict';
+const byId = id => document.getElementById(id);
+const charts = Array.from(document.querySelectorAll('[data-chart]'), canvas => ({
+  canvas, band:Number(canvas.dataset.chart), targets:canvas.nextElementSibling
+}));
+const drawer = byId('drawer');
+const landscape = matchMedia('(orientation:landscape)');
+const scanButton = byId('scan');
+const palette = ['#62edba','#71b6ff','#d09dff','#ffba78','#f990bc','#b5df78','#61dbe9','#ff8a82','#a5aefd','#f1d76d'];
+const phyTypes = ['802.11b','802.11g','802.11a','802.11n','802.11ac','802.11ax'];
+const auth = ['开放','WEP','WPA','WPA2','WPA/WPA2','WPA2 企业版','WPA3','WPA2/WPA3','WAPI','OWE'];
+const axes = {
+  '2.4': [2389,2499,[1,2,3,4,5,6,7,8,9,10,11,12,13,14],[1,3,6,9,11,14]],
+  '5': [
+    [5165,5910,[36,52,64,100,116,132,149,165,177],[36,64,100,132,165]],
+    [5165,5335,[36,40,44,48,52,56,60,64],[36,44,52,64]],
+    [5485,5740,[100,104,108,112,116,120,124,128,132,136,140,144],[100,108,116,124,132,144]],
+    [5730,5900,[149,153,157,161,165,169,173,177],[149,157,165,177]]
+  ]
+};
+const decoder = new TextDecoder();
+const nameOf = ap => ap.name || '隐藏 SSID';
+const freq = (band, ch) => band === 5 ? 5000 + ch * 5 : ch === 14 ? 2484 : 2407 + ch * 5;
+const bandButtons = document.querySelectorAll('.frequency button[data-band]');
+const rangeButtons = document.querySelectorAll('[data-range]');
+const chartVisibility = new Map();
+let band = 2.4, range = 0, aps = [], selected = '';
+let scanToken = '', revision = null, lastResultAt = null, scanCountry = '', timer, busy = false, pending = false, autoScan = false;
+let viewportFrame;
+
+function element(tag, content, css) {
+  const node = document.createElement(tag);
+  node.textContent = content;
+  if (css) node.className = css;
+  return node;
+}
+
+const ranges = [[0,177],[36,64],[100,144],[149,177]];
+const isPlotted = ap => chartVisibility.get(ap.bssid) ?? Boolean(ap.name);
+
+function plotNetworks(chartBand) {
+  const [minChannel,maxChannel] = ranges[range];
+  return aps.filter(ap => isPlotted(ap) && ap.band === chartBand &&
+    (chartBand !== 5 || (ap.channel >= minChannel && ap.channel <= maxChannel)));
+}
+
+function refresh() {
+  if (!aps.some(ap => ap.bssid === selected)) selected = '';
+  byId('count').textContent = aps.length;
+  drawCharts();
+  if (drawer.open) renderDrawer();
+}
+
+function showDrawer(bssid = '') {
+  selected = bssid;
+  if (!drawer.open) drawer.showModal();
+  renderDrawer();
+  drawCharts();
+  byId('sheetBody').scrollTop = 0;
+  if (bssid) byId('back').focus({preventScroll:true});
+}
+
+function renderDrawer() {
+  const ap = aps.find(item => item.bssid === selected);
+  byId('sheetTitle').textContent = ap ? '网络详情' : '接入点列表';
+  byId('back').hidden = !ap;
+  const exportButton = byId('exportSession');
+  exportButton.hidden = Boolean(ap);
+  exportButton.disabled = !lastResultAt;
+  byId('filters').hidden = Boolean(ap);
+  byId('list').hidden = Boolean(ap);
+  byId('details').hidden = !ap;
+  if (ap) renderDetails(ap);
+  else renderList();
+}
+
+function renderList() {
+  const keyword = byId('query').value.trim().toLowerCase();
+  const sortByChannel = byId('sort').value === 'channel';
+  const matching = aps.filter(ap => nameOf(ap).toLowerCase().includes(keyword) || ap.bssid.includes(keyword));
+  matching.sort((a,b) => (sortByChannel ? a.band-b.band || a.channel-b.channel : 0) || b.rssi-a.rssi || a.bssid.localeCompare(b.bssid));
+  const list = byId('list');
+  const focused = document.activeElement?.dataset.bssid;
+  list.replaceChildren();
+  if (!matching.length) list.append(element('p', keyword ? '没有匹配的接入点。' : '当前范围暂无接入点。', 'empty'));
+  for (const ap of matching) {
+    const row = element('button', '', 'row');
+    row.dataset.bssid = ap.bssid;
+    const dot = element('span', '', 'dot');
+    dot.style.setProperty('--dot', ap.color);
+    const identity = element('span','');
+    identity.append(element('span',nameOf(ap),'ap-name'),element('small',ap.band+' GHz · CH '+ap.channel+' · '+ap.bssid));
+    if (!isPlotted(ap)) dot.classList.add('is-off');
+    row.append(dot,identity,element('span',ap.rssi+' dBm','rssi'));
+    row.onclick = () => showDrawer(ap.bssid);
+    list.append(row);
+    if (focused === ap.bssid) row.focus({preventScroll:true});
+  }
+}
+
+function renderDetails(ap) {
+  const detail = byId('details');
+  const title = element('h3',nameOf(ap),'detail-name');
+  const heading = element('div','','detail-heading');
+  const label = element('label','','auto');
+  const checkbox = document.createElement('input');
+  checkbox.type = 'checkbox';
+  checkbox.dataset.networkVisibility = ap.bssid;
+  checkbox.checked = isPlotted(ap);
+  checkbox.setAttribute('aria-label','在信道图中显示');
+  label.title = '在信道图中显示';
+  const toggle = element('span','','switch');
+  toggle.setAttribute('aria-hidden','true');
+  label.append(checkbox,toggle);
+  checkbox.onchange = () => {
+    chartVisibility.set(ap.bssid,checkbox.checked);
+    drawCharts();
+  };
+  heading.append(title,label);
+  const keepFocus = document.activeElement?.dataset.networkVisibility === ap.bssid;
+  detail.replaceChildren(heading,element('p',ap.bssid,'ap-meta'));
+  if (keepFocus) checkbox.focus({preventScroll:true});
+  const width = ap.width ? ((ap.segments === 2 || ap.centers[1]) ? '80+80 MHz' : ap.width+' MHz') : '未知';
+  const centers = ap.centers.filter(Boolean);
+  const dl = document.createElement('dl');
+  for (const [label,value] of [['频段',ap.band+' GHz'],['主信道',ap.channel],['RSSI',ap.rssi+' dBm'],
+    ['带宽',width],['中心频率',centers.length ? centers.join(' / ')+' MHz' : '未知'],
+    ['标准',ap.phy || '—'],['安全',auth[ap.auth] || '类型 '+ap.auth],['国家/地区',ap.country || '—'],
+    ['噪声','—'],['SNR','—'],['台站数量','—'],['信道利用率','—'],['原始信息元素','—']]) {
+    const line = document.createElement('div');
+    line.append(element('dt',label),element('dd',value));
+    dl.append(line);
+  }
+  detail.append(dl,element('p','— 表示 C5 本次扫描未提供。','chart-note'));
+}
+
+function chartTarget(tag, attributes) {
+  const target = document.createElementNS('http://www.w3.org/2000/svg',tag);
+  for (const [key,value] of Object.entries(attributes)) target.setAttribute(key,value);
+  return target;
+}
+
+function drawCharts() {
+  for (const chart of charts) draw(chart);
+}
+
+function draw(chart) {
+  const {canvas,targets,band:chartBand} = chart;
+  const visible = plotNetworks(chartBand);
+  const w = canvas.clientWidth, h = canvas.clientHeight;
+  if (!w || !h) return;
+  const dpi = Math.min(devicePixelRatio || 1,4);
+  canvas.width = Math.round(w*dpi);
+  canvas.height = Math.round(h*dpi);
+  const g = canvas.getContext('2d');
+  g.scale(canvas.width/w,canvas.height/h);
+  g.lineJoin = 'round';
+  g.lineCap = 'round';
+  const [low,high,fullTicks,shortTicks] = chartBand === 5 ? axes['5'][range] : axes['2.4'];
+  const compact = h < 220;
+  const left = 43, right = w-15, top = compact ? 22 : 28, bottom = h-(compact ? 23 : 32);
+  const maxRSSI = Math.max(-50,...visible.map(ap => ap.rssi));
+  const ceiling = Math.min(0,Math.max(-40,Math.ceil((maxRSSI+7)/10)*10));
+  const floor = -110;
+  const x = mhz => left + (mhz-low)/(high-low)*(right-left);
+  const y = rssi => bottom - (Math.max(floor,Math.min(ceiling,rssi))-floor)/(ceiling-floor)*(bottom-top);
+  g.font = '11px ui-monospace, monospace';
+  g.fillStyle = '#a3a9b6';
+  g.fillText('dBm',8,17);
+  const ticks = w < 505 ? shortTicks : fullTicks;
+  g.textAlign = 'right';
+  g.strokeStyle = '#32353e';
+  g.setLineDash([2,4]);
+  const step = h < 270 ? 20 : 10;
+  for (let signal = Math.ceil(floor/step)*step; signal <= ceiling; signal += step) {
+    const py = y(signal);
+    g.fillText(String(signal).replace('-','−'),left-8,py+4);
+    g.beginPath(); g.moveTo(left,py); g.lineTo(right,py); g.stroke();
+  }
+  g.textAlign = 'center';
+  for (const ch of ticks) {
+    const px = x(freq(chartBand,ch));
+    if (px > right || px < left) continue;
+    g.beginPath(); g.moveTo(px,top); g.lineTo(px,bottom); g.stroke();
+    g.fillText(ch,px,bottom+16);
+  }
+  g.setLineDash([]);
+  g.strokeStyle = '#515560';
+  g.beginPath(); g.moveTo(left,top); g.lineTo(left,bottom); g.lineTo(right,bottom); g.stroke();
+  g.font = '11px system-ui';
+  g.fillStyle = '#8b929f';
+  if (!compact) g.fillText('主信道', (left+right)/2,h-4);
+  if (!visible.length) {
+    g.font = '14px system-ui';
+    g.fillText(revision ? '当前范围暂无接入点' : '等待双频扫描结果',(left+right)/2,(top+bottom)/2);
+  }
+
+  // The SVG target layer and canvas share the same plot geometry.
+  const plot = [];
+  const labels = [];
+  const curveTargets = chartTarget('svg',{
+    x:left,y:top,width:right-left,height:bottom-top,
+    viewBox:left+' '+top+' '+(right-left)+' '+(bottom-top),overflow:'hidden'
+  });
+  const labelTargets = document.createDocumentFragment();
+  g.save();
+  g.beginPath(); g.rect(left,top,right-left,bottom-top); g.clip();
+  const ordered = [...visible].sort((a,b) => Number(a.bssid === selected)-Number(b.bssid === selected) || a.rssi-b.rssi);
+  for (const ap of ordered) {
+    const reported = ap.centers.filter(Boolean);
+    const centers = reported.length ? reported : [freq(ap.band,ap.channel)];
+    const active = ap.bssid === selected;
+    const strong = ap.rssi >= maxRSSI-28;
+    g.lineWidth = active ? 2.7 : strong ? 1.65 : 1.1;
+    g.strokeStyle = ap.color;
+    g.globalAlpha = active ? 1 : strong ? .82 : .43;
+    g.setLineDash(reported.length && ap.width ? [] : [4,3]);
+    for (const center of centers) {
+      const peakX = x(center), peakY = y(ap.rssi);
+      const delta = ap.width ? x(center+ap.width/2)-peakX : 0;
+      if (peakX+delta < left || peakX-delta > right) continue;
+      let geometry = 'M '+(peakX-delta)+' '+bottom+' ';
+      if (delta) {
+        const s = delta/3;
+        geometry += 'C '+[peakX-2*s,bottom,peakX-s,peakY,peakX,peakY].join(' ')+
+          ' C '+[peakX+s,peakY,peakX+2*s,bottom,peakX+delta,bottom].join(' ');
+      } else {
+        geometry += 'L '+peakX+' '+peakY;
+      }
+      const shape = new Path2D(geometry);
+      if (delta && peakY < bottom) {
+        const fill = g.createLinearGradient(0,peakY,0,bottom);
+        fill.addColorStop(0,ap.color+(active ? '52' : '2d'));
+        fill.addColorStop(1,ap.color+'04');
+        g.fillStyle = fill;
+        g.fill(shape);
+      }
+      g.stroke(shape);
+      curveTargets.append(chartTarget('path',{d:geometry,'data-ap':ap.bssid}));
+      plot.push({ap,x:peakX,y:peakY});
+    }
+  }
+  g.restore();
+
+  g.font = '600 11px system-ui';
+  const candidates = [...plot].sort((a,b) => Number(b.ap.bssid === selected)-Number(a.ap.bssid === selected) || b.ap.rssi-a.ap.rssi);
+  const named = new Set();
+  const labelLimit = compact ? 4 : w < 450 ? 5 : 9;
+  for (const peak of candidates) {
+    const active = peak.ap.bssid === selected;
+    if (labels.length >= labelLimit) break;
+    if (named.has(peak.ap.bssid) || (!active && (!peak.ap.name || peak.ap.rssi < maxRSSI-36))) continue;
+    if (peak.x < left || peak.x > right || peak.y > bottom-18) continue;
+    let label = nameOf(peak.ap);
+    const limit = w < 450 ? 91 : 130;
+    if (g.measureText(label).width > limit) {
+      const letters = Array.from(label);
+      while (g.measureText(letters.join('')+'…').width > limit) letters.pop();
+      label = letters.join('')+'…';
+    }
+    const labelWidth = g.measureText(label).width+12;
+    const labelX = Math.min(right-labelWidth,Math.max(left,peak.x-labelWidth/2));
+    const labelY = Math.max(5,peak.y-23);
+    if (labels.some(other => labelX < other.x+other.w+3 && labelX+labelWidth+3 > other.x &&
+        labelY < other.y+21 && labelY+21 > other.y)) continue;
+    g.strokeStyle = peak.ap.color+'80';
+    g.beginPath(); g.moveTo(peak.x,peak.y); g.lineTo(peak.x,labelY+17); g.stroke();
+    g.fillStyle = '#292d36';
+    g.beginPath();
+    if (g.roundRect) g.roundRect(labelX,labelY,labelWidth,17,4);
+    else g.rect(labelX,labelY,labelWidth,17);
+    g.fill();
+    g.fillStyle = peak.ap.color;
+    g.fillText(label,labelX+labelWidth/2,labelY+12);
+    labels.push({x:labelX,y:labelY,w:labelWidth});
+    labelTargets.append(chartTarget('rect',{
+      x:labelX-3,y:labelY-3,width:labelWidth+6,height:23,'data-ap':peak.ap.bssid
+    }));
+    named.add(peak.ap.bssid);
+  }
+  targets.setAttribute('viewBox','0 0 '+w+' '+h);
+  targets.replaceChildren(curveTargets,labelTargets);
+}
+
+function apply(data) {
+  if (!Array.isArray(data.aps) || (data.revision === revision && (data.token || '') === scanToken)) return;
+  scanToken = data.token || '';
+  revision = data.revision;
+  lastResultAt = revision ? new Date() : null;
+  scanCountry = data.country || '';
+  const updated = lastResultAt?.toLocaleTimeString('zh-CN',{hour12:false});
+  byId('updated').textContent = updated ? '同步于 '+updated : '等待扫描';
+  aps = data.aps.map(ap => {
+    const bytes = ap.ssid_hex.match(/../g) || [];
+    const key = ap.ssid_hex || ap.bssid;
+    const hue = [...key].reduce((sum,letter) => (sum*31+letter.charCodeAt(0))>>>0,0);
+    const country = String.fromCharCode(...(ap.country_bytes || []));
+    const phy = phyTypes.filter((_,bit) => (ap.phy_mask & (1 << bit)) !== 0).pop();
+    return {...ap, name:decoder.decode(Uint8Array.from(bytes,byte=>parseInt(byte,16))),
+      color:palette[hue%palette.length], country:/^[A-Z]{2}$/.test(country) ? country : '', phy};
+  });
+  refresh();
+}
+
+function exportSession() {
+  if (!lastResultAt) return;
+  // Swift Foundation's default JSON Date starts at 2001-01-01 UTC.
+  const timestamp = (lastResultAt.getTime()-Date.UTC(2001,0,1))/1000;
+  const networks = new Map();
+  for (const ap of aps) {
+    const id = ap.bssid+'@'+ap.band;
+    if ((networks.get(id)?.samples[0].rssi ?? -Infinity) >= ap.rssi) continue;
+    networks.set(id,{
+      id, ssid:ap.name || null, bssid:ap.bssid, band:ap.band+' GHz',
+      channel:ap.channel || null, width:ap.width || null,
+      security:auth[ap.auth] || '未知', phy:ap.phy || '未知', country:ap.country || null,
+      elements:'', connected:false, samples:[{time:timestamp,rssi:ap.rssi,noise:null}], note:''
+    });
+  }
+  const session = {
+    version:1, date:timestamp, source:'ESP32-C5 (Web'+(scanCountry ? ', '+scanCountry : '')+')',
+    networks:[...networks.values()]
+  };
+  const url = URL.createObjectURL(new Blob([JSON.stringify(session,null,2)+'\n'],{type:'application/json'}));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = 'OpenWilo-'+lastResultAt.toISOString().slice(0,19).replaceAll(':','-')+'Z.json';
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),60000);
+}
+
+function status(state, message) {
+  byId('device').dataset.state = state;
+  const label = byId('status');
+  if (label.textContent !== message) label.textContent = message;
+}
+
+async function request(options) {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(),6000);
+  try {
+    const query = !options.method && scanToken ? '?since='+encodeURIComponent(scanToken) : '';
+    const response = await fetch('/api/scan'+query, {...options,signal:controller.signal});
+    if (!response.ok) throw new Error('扫描接口不可用');
+    if (!options.method) return await response.json();
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+function schedule(seconds, start = false) {
+  clearTimeout(timer);
+  if (document.hidden) return;
+  timer = setTimeout(() => sync(start && autoScan),seconds*1000);
+}
+
+async function sync(start = false) {
+  if (document.hidden) return;
+  if (busy) {
+    pending ||= start && autoScan;
+    return;
+  }
+  clearTimeout(timer);
+  busy = true;
+  try {
+    if (start && autoScan) {
+      status('scanning','正在扫描');
+      await request({method:'POST',headers:{'X-OpenWilo-Scan':'1'}});
+    }
+    const data = await request({cache:'no-store'});
+    apply(data);
+    if (data.running) status('scanning','正在扫描');
+    else if (data.error) status('error','扫描失败');
+    else status('ready','C5 已连接');
+    schedule(data.running ? 0.6 : 15,!data.running);
+  } catch {
+    status('retry','正在重连');
+    schedule(2.5);
+  } finally {
+    busy = false;
+    if (pending) {
+      pending = false;
+      if (autoScan) sync(true);
+    }
+  }
+}
+
+try { autoScan = localStorage.getItem('openwilo-auto') === 'true'; } catch {}
+scanButton.setAttribute('aria-pressed',String(autoScan));
+scanButton.onclick = () => {
+  autoScan = !autoScan;
+  scanButton.setAttribute('aria-pressed',String(autoScan));
+  try { localStorage.setItem('openwilo-auto',String(autoScan)); } catch {}
+  if (!autoScan) pending = false;
+  sync(autoScan);
+};
+
+function placeControls() {
+  byId(landscape.matches ? 'headerList' : 'bottomList').append(byId('listLinks'));
+  byId(landscape.matches ? 'landscapeRanges' : 'portraitRanges').append(byId('rangesControl'));
+}
+function updateViewport() {
+  cancelAnimationFrame(viewportFrame);
+  viewportFrame = requestAnimationFrame(()=>{
+    const keyboardHeight = document.activeElement === byId('query') && window.visualViewport?.height;
+    if (keyboardHeight) drawer.style.setProperty('--keyboard-viewport',Math.round(keyboardHeight)+'px');
+    else drawer.style.removeProperty('--keyboard-viewport');
+    drawCharts();
+  });
+}
+
+function realignAfterRotation() {
+  placeControls();
+  // Dismiss a search keyboard that would otherwise leave Safari's visual viewport panned.
+  if (document.activeElement === byId('query')) byId('query').blur();
+  updateViewport();
+}
+landscape.addEventListener('change',realignAfterRotation);
+window.addEventListener('resize',updateViewport);
+window.visualViewport?.addEventListener('resize',updateViewport);
+byId('query').addEventListener('focus',updateViewport);
+byId('query').addEventListener('blur',updateViewport);
+placeControls();
+updateViewport();
+byId('networks').onclick = () => showDrawer();
+byId('exportSession').onclick = exportSession;
+byId('query').oninput = renderList;
+byId('sort').onchange = renderList;
+byId('back').onclick = () => {
+  const previous = selected;
+  showDrawer();
+  Array.from(byId('list').children).find(row => row.dataset.bssid === previous)?.focus();
+};
+drawer.addEventListener('close',() => { selected = ''; drawCharts(); });
+drawer.addEventListener('click',event => { if (event.target === drawer) drawer.close(); });
+for (const button of bandButtons) {
+  button.onclick = () => {
+    band = Number(button.dataset.band);
+    document.querySelector('.chart-card').dataset.band = String(band);
+    for (const item of bandButtons) item.setAttribute('aria-pressed',String(item === button));
+    refresh();
+  };
+}
+for (const button of rangeButtons) {
+  button.onclick = () => {
+    range = Number(button.dataset.range);
+    for (const item of rangeButtons) item.setAttribute('aria-pressed',String(item === button));
+    refresh();
+  };
+}
+const resize = new ResizeObserver(drawCharts);
+for (const {canvas,targets} of charts) {
+  resize.observe(canvas.parentElement);
+  targets.onclick = event => {
+    const bssid = event.target.getAttribute('data-ap');
+    if (bssid) showDrawer(bssid);
+  };
+}
+// Safari's gesture events cover native pinch on iOS. Keep single-finger list scrolling.
+for (const name of ['gesturestart','gesturechange','gestureend']) {
+  document.addEventListener(name,event=>event.preventDefault(),{passive:false,capture:true});
+}
+for (const name of ['touchstart','touchmove']) {
+  document.addEventListener(name,event=>{
+    if (event.touches.length > 1) event.preventDefault();
+  },{passive:false,capture:true});
+}
+document.addEventListener('wheel',event=>{
+  if (event.ctrlKey || event.metaKey) event.preventDefault();
+},{passive:false});
+document.addEventListener('keydown',event=>{
+  if ((event.ctrlKey || event.metaKey) && ['+','=','-','0'].includes(event.key)) event.preventDefault();
+});
+document.addEventListener('visibilitychange',() => {
+  if (document.hidden) clearTimeout(timer);
+  else sync();
+});
+window.addEventListener('pageshow',event => {
+  if (event.persisted) {
+    updateViewport();
+    sync();
+  }
+});
+refresh();
+sync(autoScan);
+</script>
+</body>
+</html>

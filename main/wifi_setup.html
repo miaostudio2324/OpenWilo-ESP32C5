@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=contain">
+<meta name="theme-color" content="#141519">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<link rel="apple-touch-icon" href="/openwilo.png">
+<title>OpenWilo · Wi-Fi 设置</title>
+<style>
+:root{color-scheme:dark;--bg:#141519;--panel:#1d1f24;--field:#17191e;--edge:#363942;--text:#f1f2f5;--muted:#aeb3bd;--link:#a6cbff}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:16px/1.55 -apple-system,BlinkMacSystemFont,"PingFang SC",system-ui,sans-serif}main{width:min(100%,520px);margin:auto;padding:16px}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px}h1,h2,p,dl{margin:0}h1{font-size:22px;letter-spacing:-.025em}h2{font-size:17px}
+.panel{border:1px solid var(--edge);background:var(--panel);padding:16px;border-radius:14px;margin-bottom:12px}
+small,.muted,dt{color:var(--muted)}small{font-size:14px}dl{margin-top:10px}dl div{display:flex;justify-content:space-between;gap:10px;border-top:1px solid var(--edge);padding:8px 0}dt{flex:none}dd{margin:0;overflow-wrap:anywhere;text-align:right}
+a{color:var(--link)}button,input,.back{font:inherit;color:inherit;border:1px solid var(--edge);border-radius:8px;min-height:44px}button,.back{padding:6px 12px}.back{display:inline-flex;align-items:center;text-decoration:none;background:#25272e;flex:none}button{background:#245caa;border-color:#4f8bd9;cursor:pointer}button:disabled{opacity:.55;cursor:default}input{display:block;background:var(--field);padding:6px 10px;width:100%;margin:4px 0 12px}#message:not(:empty){margin-top:8px;color:#f2bd85}
+.form-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}#forget{background:#25272e;border-color:var(--edge)}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+  <header><h1>Wi-Fi 设置</h1><a class="back" href="/">返回信道图</a></header>
+  <section class="panel">
+    <h2>路由器连接</h2>
+    <p id="status" class="muted" role="status">正在读取…</p>
+    <p id="message" role="alert"></p>
+    <dl id="addresses" hidden>
+      <div><dt>局域网地址</dt><dd><a id="ipLink"></a></dd></div>
+      <div id="nameRow"><dt>mDNS 名称</dt><dd><a id="nameLink"></a></dd></div>
+    </dl>
+    <small id="joinedTip" hidden>手机切回路由器的 Wi-Fi 后，再打开上面的地址。</small>
+  </section>
+  <section class="panel" id="setup" hidden>
+    <h2>加入现有 Wi-Fi</h2>
+    <form id="join">
+      <label for="ssid">Wi-Fi 名称（SSID）</label>
+      <input id="ssid" type="text" required maxlength="32" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false">
+      <label for="password">Wi-Fi 密码</label>
+      <input id="password" type="password" maxlength="64" autocomplete="new-password" aria-describedby="passwordTip">
+      <p id="passwordTip"><small>开放网络可留空。连接期间请保持连接 C5 热点。</small></p>
+      <div class="form-actions">
+        <button type="submit" id="submit">连接路由器</button>
+        <button type="button" id="forget" hidden>忘记路由器</button>
+      </div>
+    </form>
+  </section>
+  <p class="panel muted" id="hotspotTip" hidden>如需更改网络，请先连接 C5 自带热点，再打开 <a href="http://192.168.4.1/wifi">热点配网页</a>。</p>
+</main>
+<script>
+'use strict';
+const byId = id => document.getElementById(id);
+const labels = {
+  unconfigured:'尚未配置路由器', connecting:'正在连接路由器…', connected:'已加入路由器',
+  failed:'连接失败，仍可用 C5 热点', disconnected:'路由器连接断开，稍后自动重试'
+};
+const messages = {
+  no_ap:'找不到该 Wi-Fi，请检查名称与信号。', auth:'验证失败，请检查 Wi-Fi 密码。',
+  link:'Wi-Fi 连接失败，请检查路由器和密码。', timeout:'连接超时或未获得 DHCP 地址。',
+  subnet_conflict:'路由器的网段与 C5 热点网段重叠，请使用其他局域网网段。',
+  busy:'设备正在扫描，请稍后重试。', save:'已连接，但配置保存失败，重启后可能需要重新配网。'
+};
+let timer, submitting = false;
+const encoder = new TextEncoder();
+
+async function request(method, body) {
+  const controller = new AbortController();
+  const timeout = setTimeout(()=>controller.abort(),6000);
+  try {
+    const response = await fetch('/api/wifi',{
+      method,body,cache:'no-store',signal:controller.signal,
+      headers:method === 'GET' ? {} : {'X-OpenWilo-WiFi':'1','Content-Type':'application/octet-stream'}
+    });
+    if (!response.ok) throw new Error(String(response.status));
+    if (method === 'GET') return await response.json();
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+function setAddress(id, value) {
+  const link = byId(id);
+  link.textContent = value ? 'http://'+value+'/' : '';
+  if (value) link.href = link.textContent;
+  else link.removeAttribute('href');
+}
+
+function render(data) {
+  byId('status').textContent = labels[data.state] || '状态未知';
+  byId('message').textContent = messages[data.error] || '';
+  byId('addresses').hidden = !data.ip;
+  byId('joinedTip').hidden = !data.ip || !data.can_configure;
+  byId('nameRow').hidden = !data.mdns;
+  setAddress('ipLink',data.ip);
+  setAddress('nameLink',data.mdns && data.ip ? data.hostname : '');
+  byId('setup').hidden = !data.can_configure;
+  byId('hotspotTip').hidden = data.can_configure;
+  byId('submit').disabled = submitting || data.state === 'connecting';
+  byId('forget').hidden = !data.can_configure || data.state === 'unconfigured';
+  byId('forget').disabled = byId('submit').disabled;
+}
+
+async function poll() {
+  clearTimeout(timer);
+  if (submitting || document.hidden) return;
+  let delay = 4500;
+  try {
+    const data = await request('GET');
+    if (submitting) return;
+    render(data);
+    if (data.state === 'connecting') delay = 1200;
+  } catch {
+    byId('status').textContent = '暂时无法访问 C5，正在重试…';
+    delay = 2500;
+  }
+  if (!submitting && !document.hidden) timer = setTimeout(poll,delay);
+}
+
+byId('join').onsubmit = async event => {
+  event.preventDefault();
+  if (submitting) return;
+  const ssid = encoder.encode(byId('ssid').value);
+  const passwordField = byId('password');
+  const password = encoder.encode(passwordField.value);
+  if (!ssid.length || ssid.length>32 || password.length>64 || (password.length>0 && password.length<8) ||
+      (password.length===64 && !/^[0-9a-f]{64}$/i.test(passwordField.value))) {
+    byId('message').textContent = 'Wi-Fi 名称须在 32 个 UTF-8 字节以内。密码留空、填写 8–63 个字节，或使用 64 位十六进制密钥。';
+    return;
+  }
+  const body = new Uint8Array(2+ssid.length+password.length);
+  body.set([ssid.length,password.length]);
+  body.set(ssid,2);
+  body.set(password,2+ssid.length);
+  clearTimeout(timer);
+  submitting = true;
+  byId('submit').disabled = true;
+  byId('message').textContent = '';
+  byId('status').textContent = labels.connecting;
+  try {
+    await request('POST',body);
+    passwordField.value = '';
+  } catch (error) {
+    if (error.message === '400' || error.message === '403' || error.message === '409') {
+      byId('message').textContent = error.message === '400' ? '请检查 Wi-Fi 名称和密码格式。' :
+        error.message === '403' ? '请连 C5 热点后再配网。' : '正在连接，请稍候。';
+    }
+  } finally {
+    body.fill(0);
+    password.fill(0);
+    submitting = false;
+    // The SoftAP may change channels during the connection.
+    timer = setTimeout(poll,1500);
+  }
+};
+byId('forget').onclick = async () => {
+  if (submitting || !confirm('忘记已保存的路由器配置？')) return;
+  submitting = true;
+  clearTimeout(timer);
+  byId('forget').disabled = byId('submit').disabled = true;
+  try {
+    await request('DELETE');
+  } catch {
+    byId('message').textContent = '暂时无法忘记路由器，请重试。';
+  } finally {
+    submitting = false;
+    poll();
+  }
+};
+document.addEventListener('visibilitychange',()=>document.hidden ? clearTimeout(timer) : poll());
+poll();
+</script>
+</body>
+</html>
