@@ -1,0 +1,10 @@
+/build/
+/sdkconfig
+/sdkconfig.old
+**/__pycache__/
+/managed_components/
+.DS_Store
+Thumbs.db
+~$*
+/OpenWilo iOS 信道识别方案选型.docx
+/OpenWilo-ESP32-C5-test.json
